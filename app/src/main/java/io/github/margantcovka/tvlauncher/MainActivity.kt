@@ -1,6 +1,12 @@
 package io.github.margantcovka.tvlauncher
 
 import android.content.Intent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import io.github.margantcovka.tvlauncher.ui.LocalProjectPalette
+import io.github.margantcovka.tvlauncher.ui.palette
 import android.Manifest
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
@@ -70,6 +76,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var launcher: Launcher
     private var catalog by mutableStateOf<Catalog?>(null)
     private var screen by mutableStateOf(Screen.HOME)
+    private var manageOrigin = Screen.APPEARANCE
     private var homePresses by mutableIntStateOf(0)
     private var isHome by mutableStateOf(false)
     private lateinit var weatherSource: WeatherSource
@@ -149,81 +156,84 @@ class MainActivity : ComponentActivity() {
         weather = weatherSource.cached()
         isHome = intent?.hasCategory(Intent.CATEGORY_HOME) == true
         setContent {
-            val current = catalog
-            if (current == null && screen == Screen.HOME) {
-                AndroidView(factory = ::bootExperience, modifier = androidx.compose.ui.Modifier.fillMaxSize())
-            } else if (screen == Screen.CITY) {
-                CityScreen(
-                    automaticLabel = weatherSettings.ipCity,
-                    search = { query -> withContext(Dispatchers.IO) { runCatching { weatherSource.search(query) }.getOrNull() } },
-                    onPick = { place -> weatherSource.manualPlace = place; weatherChanged(); screen = Screen.SETTINGS },
-                    onBack = { screen = Screen.SETTINGS },
-                )
-            } else if (screen == Screen.CONTROL) {
-                androidx.activity.compose.BackHandler { screen = Screen.HOME }
-                ControlCenter(
-                    hardware, current?.all.orEmpty(), wifiConnected, bluetoothLabel(), appearance.theme,
-                    openNative = { launcher.open(TileAction.Native(it)) },
-                    openTile = ::open,
-                    openSettings = { screen = Screen.SYSTEM },
-                    openAppearance = { screen = Screen.APPEARANCE },
-                    performance = appearance.performance.label,
-                    cyclePerformance = ::cyclePerformance,
-                )
-            } else if (screen == Screen.SYSTEM) {
-                androidx.activity.compose.BackHandler { screen = Screen.HOME }
+            CompositionLocalProvider(LocalProjectPalette provides appearance.theme.palette) {
+                LauncherContent()
+            }
+        }
+        // Экран целиком закрывает непрозрачный фон полки: фон окна — лишняя заливка на каждом кадре.
+        window.setBackgroundDrawable(null)
+    }
+
+    @Composable
+    private fun LauncherContent() {
+        val current = catalog
+        val settingsState = rememberSaveableStateHolder()
+        if (current == null && screen == Screen.HOME) {
+            AndroidView(factory = ::bootExperience, modifier = androidx.compose.ui.Modifier.fillMaxSize())
+        } else if (screen == Screen.CITY) {
+            CityScreen(
+                automaticLabel = weatherSettings.ipCity,
+                search = { query -> withContext(Dispatchers.IO) { runCatching { weatherSource.search(query) }.getOrNull() } },
+                onPick = { place -> weatherSource.manualPlace = place; weatherChanged(); screen = Screen.SETTINGS },
+                onBack = { screen = Screen.SETTINGS },
+            )
+        } else if (screen == Screen.SYSTEM) {
+            androidx.activity.compose.BackHandler { screen = Screen.HOME }
+            settingsState.SaveableStateProvider("system") {
                 SystemSettings(
                     hardware, current?.all.orEmpty(), wifiConnected,
                     bluetoothLabel(),
                     openNative = { launcher.open(TileAction.Native(it)) },
                     openTile = ::open,
-                    manageApps = { screen = Screen.SETTINGS },
+                    manageApps = { manageOrigin = Screen.SYSTEM; screen = Screen.SETTINGS },
                     appearance = { screen = Screen.APPEARANCE },
                     maintenance = { screen = Screen.MAINTENANCE },
                     performance = appearance.performance.label,
                     cyclePerformance = ::cyclePerformance,
                 )
-            } else if (screen == Screen.MAINTENANCE) {
-                androidx.activity.compose.BackHandler { screen = Screen.SYSTEM }
-                val panels = androidx.compose.runtime.remember { hardware.available() }
-                MaintenanceScreen(
-                    onStorage = panels[DeviceCapabilities.Panel.STORAGE]?.let { endpoint -> { launcher.open(TileAction.Native(endpoint)); Unit } },
-                    onNetwork = panels[DeviceCapabilities.Panel.NETWORK]?.let { endpoint -> { launcher.open(TileAction.Native(endpoint)); Unit } },
-                    onApps = { screen = Screen.SETTINGS },
-                    onResetAppearance = {
-                        appearance = Appearance()
-                        repository.prefs.appearance = appearance
-                        selectBackground(Background.DYNAMIC)
-                    },
-                )
-            } else if (screen == Screen.APPEARANCE) {
-                androidx.activity.compose.BackHandler { screen = Screen.SYSTEM }
-                AppearanceScreen(
-                    appearance, background, wallpaper != null, weatherSettings.enabled,
-                    onAppearance = { value ->
-                        repository.prefs.appearance = value
-                        appearance = value
-                    },
-                    onBackground = ::selectBackground,
-                    onWallpaper = ::chooseWallpaper,
-                    onToggleWeather = { weatherSource.enabled = !weatherSource.enabled; weatherChanged() },
-                    onSettings = { screen = Screen.SETTINGS },
-                )
-            } else if (screen == Screen.SETTINGS && current != null) {
-                SettingsScreen(
-                    catalog = current,
-                    onToggleHidden = { tile -> repository.prefs.setHidden(tile.key, tile.key !in current.hidden); rearrange() },
-                    onResetOrder = { repository.prefs.resetOrder(); rearrange(); toast(getString(R.string.toast_order_reset)) },
-                    weather = weatherSettings,
-                    onToggleWeather = { weatherSource.enabled = !weatherSource.enabled; weatherChanged() },
-                    onToggleUnits = { weatherSource.fahrenheit = !weatherSource.fahrenheit; weatherChanged() },
-                    onChooseCity = { screen = Screen.CITY },
-                    onBluetoothStatus = if (Build.VERSION.SDK_INT >= 31 && bluetooth != null && !canReadBluetooth) {
-                        { bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT) }
-                    } else null,
-                    onBack = { screen = Screen.APPEARANCE },
-                )
-            } else {
+            }
+        } else if (screen == Screen.MAINTENANCE) {
+            androidx.activity.compose.BackHandler { screen = Screen.SYSTEM }
+            val panels = androidx.compose.runtime.remember { hardware.available() }
+            MaintenanceScreen(
+                onStorage = panels[DeviceCapabilities.Panel.STORAGE]?.let { endpoint -> { launcher.open(TileAction.Native(endpoint)) } },
+                onNetwork = panels[DeviceCapabilities.Panel.NETWORK]?.let { endpoint -> { launcher.open(TileAction.Native(endpoint)) } },
+                onApps = { manageOrigin = Screen.MAINTENANCE; screen = Screen.SETTINGS },
+                onResetAppearance = {
+                    appearance = Appearance()
+                    repository.prefs.appearance = appearance
+                    selectBackground(Background.DYNAMIC)
+                },
+            )
+        } else if (screen == Screen.APPEARANCE) {
+            androidx.activity.compose.BackHandler { screen = Screen.SYSTEM }
+            AppearanceScreen(
+                appearance, background, wallpaper != null, weatherSettings.enabled,
+                onAppearance = { value ->
+                    repository.prefs.appearance = value
+                    appearance = value
+                },
+                onBackground = ::selectBackground,
+                onWallpaper = ::chooseWallpaper,
+                onToggleWeather = { weatherSource.enabled = !weatherSource.enabled; weatherChanged() },
+                onSettings = { manageOrigin = Screen.APPEARANCE; screen = Screen.SETTINGS },
+            )
+        } else if (screen == Screen.SETTINGS && current != null) {
+            SettingsScreen(
+                catalog = current,
+                onToggleHidden = { tile -> repository.prefs.setHidden(tile.key, tile.key !in current.hidden); rearrange() },
+                onResetOrder = { repository.prefs.resetOrder(); rearrange(); toast(getString(R.string.toast_order_reset)) },
+                weather = weatherSettings,
+                onToggleWeather = { weatherSource.enabled = !weatherSource.enabled; weatherChanged() },
+                onToggleUnits = { weatherSource.fahrenheit = !weatherSource.fahrenheit; weatherChanged() },
+                onChooseCity = { screen = Screen.CITY },
+                onBluetoothStatus = if (Build.VERSION.SDK_INT >= 31 && bluetooth != null && !canReadBluetooth) {
+                    { bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT) }
+                } else null,
+                onBack = { screen = manageOrigin },
+            )
+        } else {
+            Box {
                 HomeScreen(
                     catalog = current,
                     spec = spec,
@@ -244,10 +254,20 @@ class MainActivity : ComponentActivity() {
                     onFavorite = { tile -> repository.prefs.toggleFavorite(tile.key); rearrange() },
                     onReorder = { section, keys -> current?.let { repository.prefs.setOrder(it.orderWith(section, keys)) }; rearrange() },
                 )
+                if (screen == Screen.CONTROL) {
+                    ControlCenter(
+                        hardware, current?.all.orEmpty(), wifiConnected, bluetoothLabel(), appearance.theme,
+                        openNative = { launcher.open(TileAction.Native(it)) },
+                        openTile = ::open,
+                        openSettings = { screen = Screen.SYSTEM },
+                        openAppearance = { screen = Screen.APPEARANCE },
+                        performance = appearance.performance.label,
+                        cyclePerformance = ::cyclePerformance,
+                        onDismiss = { screen = Screen.HOME },
+                    )
+                }
             }
         }
-        // Экран целиком закрывает непрозрачный фон полки: фон окна — лишняя заливка на каждом кадре.
-        window.setBackgroundDrawable(null)
     }
 
     override fun onResume() {

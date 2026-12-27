@@ -1,28 +1,21 @@
 package io.github.margantcovka.tvlauncher.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.margantcovka.tvlauncher.R
 import io.github.margantcovka.tvlauncher.data.Appearance
 import io.github.margantcovka.tvlauncher.data.Background
@@ -43,8 +36,6 @@ fun AppearanceScreen(
     onToggleWeather: () -> Unit,
     onSettings: () -> Unit,
 ) {
-    val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
     val modes = if (hasWallpaper) Background.entries else listOf(Background.DYNAMIC, Background.SOLID)
     val options = listOf(
         Option(R.string.appearance_theme, stringResource(appearance.theme.title)) {
@@ -92,22 +83,33 @@ fun AppearanceScreen(
         },
         Option(R.string.appearance_manage, "", onSettings),
     )
-    val palette = appearance.theme.palette
-    Row(Modifier.fillMaxSize().drawBehind { drawRect(palette.base) }) {
-        Column(Modifier.fillMaxHeight().width(290.dp).padding(start = Tokens.sidePadding, end = 20.dp, top = 56.dp)) {
-            BasicText("ProjectOS", style = TextStyle(color = palette.accent, fontFamily = InterDisplay, fontSize = 17.sp))
-            BasicText(stringResource(R.string.appearance_title), style = TextStyle(color = Tokens.textPrimary, fontFamily = InterDisplay, fontSize = 37.sp, fontWeight = FontWeight.Bold))
-            BasicText(stringResource(R.string.appearance_hint), modifier = Modifier.padding(top = 20.dp),
-                style = TextStyle(color = Tokens.headerSecondary, fontFamily = InterDisplay, fontSize = 16.sp, lineHeight = 21.sp))
-        }
+    val focus = remember { FocusRequester() }
+    var lastOption by rememberSaveable { mutableIntStateOf(R.string.appearance_theme) }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    SettingsFrame(
+        sidebar = {
+            PanelIntro(
+                R.drawable.ic_quick_appearance,
+                stringResource(R.string.appearance_title),
+                stringResource(R.string.appearance_hint),
+            )
+        },
+    ) {
         LazyColumn(
-            Modifier.fillMaxHeight().weight(1f),
-            contentPadding = PaddingValues(top = 48.dp, bottom = 40.dp, end = Tokens.sidePadding),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
+            Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(PanelTokens.listGap),
         ) {
             items(options, key = { it.label }) { option ->
-                ValueRow(stringResource(option.label), option.value, false, option.change,
-                    if (option.label == R.string.appearance_theme) Modifier.focusRequester(first) else Modifier)
+                ValueRow(
+                    title = stringResource(option.label),
+                    value = option.value,
+                    dimValue = false,
+                    onClick = option.change,
+                    openPage = option.label == R.string.appearance_manage || option.label == R.string.settings_wallpaper,
+                    modifier = Modifier
+                        .then(if (option.label == lastOption) Modifier.focusRequester(focus) else Modifier)
+                        .onFocusChanged { if (it.isFocused) lastOption = option.label },
+                )
             }
         }
     }

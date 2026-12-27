@@ -43,6 +43,7 @@ class DeviceCapabilities(private val context: Context) {
 
     private val audio = context.getSystemService(AudioManager::class.java)
     val adjustableVolume get() = audio != null && !audio.isVolumeFixed
+    fun muted(): Boolean? = runCatching { audio?.isStreamMute(AudioManager.STREAM_MUSIC) }.getOrNull()
     fun volume() = audio?.let { "${it.getStreamVolume(AudioManager.STREAM_MUSIC)} / ${it.getStreamMaxVolume(AudioManager.STREAM_MUSIC)}" }.orEmpty()
     fun adjustVolume(direction: Int) {
         if (adjustableVolume) runCatching { audio?.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, 0) }

@@ -1,14 +1,17 @@
 package io.github.margantcovka.tvlauncher.ui
 
+import android.content.ActivityNotFoundException
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -17,15 +20,13 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -42,7 +43,7 @@ internal fun MaintenanceScreen(onStorage: (() -> Unit)?, onNetwork: (() -> Unit)
     val diagnostics = remember(context) { DeviceDiagnostics(context) }
     val scope = rememberCoroutineScope()
     var metrics by remember { mutableStateOf(emptyList<Pair<String, String>>()) }
-    var page by remember { mutableIntStateOf(0) }
+    var page by rememberSaveable { mutableIntStateOf(0) }
     var confirm by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
@@ -56,7 +57,7 @@ internal fun MaintenanceScreen(onStorage: (() -> Unit)?, onNetwork: (() -> Unit)
                         true
                     }.getOrDefault(false)
                 }
-                android.widget.Toast.makeText(context, if (saved) "Relatório salvo" else "Falha ao salvar o relatório", android.widget.Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, if (saved) "Relatório salvo" else "Falha ao salvar o relatório", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -68,35 +69,74 @@ internal fun MaintenanceScreen(onStorage: (() -> Unit)?, onNetwork: (() -> Unit)
             }
         }
     }
-    LaunchedEffect(confirm) { if (!confirm) { androidx.compose.runtime.withFrameNanos {}; runCatching { focus.requestFocus() } } }
-    val pages = metrics.chunked(6)
-    Row(Modifier.fillMaxSize().drawBehind { drawRect(Tokens.background) }.padding(horizontal = 40.dp, vertical = 28.dp)) {
-        Column(Modifier.width(280.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            BasicText("Manutenção", style = panelHeading)
-            ValueRow("Próxima página", "${page + 1}/${pages.size.coerceAtLeast(1)}", false,
-                { if (pages.isNotEmpty()) page = (page + 1) % pages.size }, Modifier.focusRequester(focus))
-            if (onStorage != null) ValueRow("Armazenamento", "", false, onStorage, Modifier)
-            if (onNetwork != null) ValueRow("Diagnóstico de rede", "", false, onNetwork, Modifier)
-            ValueRow("Gerenciar aplicativos", "", false, onApps, Modifier)
-            ValueRow("Exportar diagnóstico", "", false, {
-                if (metrics.isNotEmpty()) exporter.launch("projectos-diagnostico.txt")
-            }, Modifier)
-            ValueRow("Redefinir aparência", "", false, { confirm = true }, Modifier)
+    LaunchedEffect(confirm) { if (!confirm) focus.requestFocus() }
+    val pages = remember(metrics) { metrics.chunked(6) }
+    val palette = LocalProjectPalette.current
+    SettingsFrame(
+        sidebar = {
+            BasicText("Manutenção", style = PanelTokens.heading)
+            Spacer(Modifier.height(PanelTokens.inset))
+            Column(verticalArrangement = Arrangement.spacedBy(PanelTokens.listGap)) {
+                ValueRow("Próxima página", "${page + 1}/${pages.size.coerceAtLeast(1)}", false,
+                    { if (pages.isNotEmpty()) page = (page + 1) % pages.size }, Modifier.focusRequester(focus))
+                if (onStorage != null) ValueRow("Armazenamento", "", false, onStorage, openPage = true)
+                if (onNetwork != null) ValueRow("Diagnóstico de rede", "", false, onNetwork, openPage = true)
+                ValueRow("Gerenciar aplicativos", "", false, onApps, openPage = true)
+                ValueRow("Exportar diagnóstico", "", false, {
+                    if (metrics.isNotEmpty()) {
+                        try {
+                            exporter.launch("projectos-diagnostico.txt")
+                        } catch (_: ActivityNotFoundException) {
+                            Toast.makeText(context, "Seletor de arquivos indisponível", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }, openPage = true)
+                ValueRow("Redefinir aparência", "", false, { confirm = true }, openPage = true)
+            }
+        },
+    ) {
+        val title = when (page) {
+            0 -> "Dispositivo e CPU"
+            1 -> "Memória e armazenamento"
+            else -> "Temperatura"
         }
-        Column(Modifier.weight(1f).padding(start = 30.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            BasicText("Painel do dispositivo", style = panelHeading)
-            if (pages.isEmpty()) BasicText("Coletando métricas…", style = TextStyle(color = Tokens.textSecondary))
-            pages.getOrNull(page).orEmpty().forEach { (label, value) ->
-                Column(Modifier.fillMaxWidth()) {
-                    BasicText(label, style = TextStyle(color = Tokens.textSecondary, fontFamily = InterDisplay, fontSize = 14.sp))
-                    BasicText(value, style = TextStyle(color = Tokens.textPrimary, fontFamily = InterDisplay, fontSize = 19.sp))
+        BasicText(title, style = PanelTokens.heading)
+        Spacer(Modifier.height(PanelTokens.inset))
+        if (pages.isEmpty()) {
+            BasicText("Coletando métricas…", style = PanelTokens.detail)
+        } else {
+            Column(
+                Modifier.fillMaxWidth()
+                    .background(Tokens.surface, RoundedCornerShape(Tokens.panelRadius))
+                    .padding(horizontal = PanelTokens.inset, vertical = Tokens.gap),
+            ) {
+                val readings = pages[page.coerceAtMost(pages.lastIndex)]
+                readings.forEachIndexed { index, (label, value) ->
+                    if (index > 0) {
+                        Spacer(Modifier.fillMaxWidth().height(PanelTokens.divider).background(Tokens.hairline))
+                    }
+                    Column(Modifier.padding(vertical = Tokens.gap)) {
+                        BasicText(label, style = PanelTokens.caption.copy(color = palette.accent))
+                        BasicText(
+                            value.ifBlank { "Indisponível" },
+                            style = PanelTokens.item,
+                            maxLines = if (readings.size <= 2) 6 else 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }
     }
     if (confirm) TileMenu(
         "Redefinir somente a aparência?",
-        listOf(MenuOption("Cancelar") { confirm = false }, MenuOption("Redefinir") { onResetAppearance(); confirm = false }),
+        listOf(
+            MenuOption("Cancelar") { confirm = false },
+            MenuOption("Redefinir") {
+                onResetAppearance()
+                confirm = false
+            },
+        ),
         onDismiss = { confirm = false },
     )
 }
