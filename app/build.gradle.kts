@@ -12,8 +12,8 @@ android {
         applicationId = "io.github.margantcovka.tvlauncher.projectos"
         minSdk = 26
         targetSdk = 36
-        versionCode = 17
-        versionName = "0.7.0"
+        versionCode = 18
+        versionName = "0.8.0"
     }
 
     buildTypes {
@@ -22,6 +22,12 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             // Пока подписываем debug-ключом, чтобы release ставился на телевизор без своего keystore.
             signingConfig = signingConfigs.getByName("debug")
+        }
+        create("cinema") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".cinema"
+            versionNameSuffix = "-experimental"
+            matchingFallbacks += "release"
         }
     }
 
