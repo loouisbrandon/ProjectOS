@@ -14,6 +14,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -72,12 +73,13 @@ internal fun ShelfBackdrop(
         val trayTop = (shelfHeight + Tokens.sectionHeight + Tokens.rowGap - Tokens.trayPadding).toPx()
         val trayLeft = (Tokens.sidePadding - Tokens.trayPadding).toPx()
         val tray = Size(size.width - trayLeft * 2, height +
-            (caption + Tokens.trayPadding * 2 + if (rows) 12.dp else 0.dp).toPx())
+            (caption + Tokens.trayPadding + Tokens.gap + if (rows) 12.dp else 0.dp).toPx())
         val corner = CornerRadius(Tokens.trayRadius.toPx())
         val outline = Stroke(1.dp.toPx())
         onDrawBehind {
             val top = atTop()
             val image = when {
+                fast && !top && background == Background.DYNAMIC -> null
                 background == Background.CUSTOM -> wallpaper
                 cinema -> panorama
                 aurora && !fast && top -> selected()?.let { renderer.render(it.shelf) }
@@ -86,12 +88,12 @@ internal fun ShelfBackdrop(
             if (image != null && !Debug.off(Debug.NO_SHELF)) {
                 drawImage(image, dstSize = bounds, filterQuality = FilterQuality.Low)
                 if (background == Background.CUSTOM) drawRect(shade)
-            } else if (aurora) drawRect(gradient) else drawRect(palette.base)
+            } else if (aurora && (top || !fast)) drawRect(gradient) else drawRect(palette.base)
             if (top) {
                 val origin = Offset(trayLeft, trayTop)
                 drawRoundRect(Tokens.trayColor, origin, tray, corner)
                 drawRoundRect(Tokens.hairline, origin, tray, corner, style = outline)
-            } else if (background != Background.SOLID) {
+            } else if (image != null || (aurora && !fast)) {
                 drawRect(palette.base.copy(alpha = .78f))
             }
         }
@@ -108,6 +110,7 @@ internal fun TopShelf(
     height: Dp,
     settingsFocus: FocusRequester,
     controlsFocus: FocusRequester,
+    returnFocus: () -> FocusRequester,
     onSettings: () -> Unit,
     onControl: () -> Unit,
 ) {
@@ -155,7 +158,7 @@ internal fun TopShelf(
             BasicText(heading, maxLines = 1, overflow = TextOverflow.Ellipsis, style = secondary.copy(color = palette.accent))
             ShelfTitle(selected)
             Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = spacing) {
+            Row(Modifier.focusProperties { down = returnFocus() }, horizontalArrangement = spacing) {
                 ShelfAction(R.drawable.ic_settings, stringResource(R.string.tile_settings), settingsFocus, onSettings)
                 ShelfAction(R.drawable.ic_controls, "Controle rápido", controlsFocus, onControl)
             }

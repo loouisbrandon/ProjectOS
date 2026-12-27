@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.graphicsLayer
+import io.github.margantcovka.tvlauncher.data.PerformanceProfile
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -33,7 +36,6 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.withFrameNanos
@@ -48,6 +50,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
@@ -99,6 +102,7 @@ fun HomeScreen(
     onReorder: (Section, List<String>) -> Unit,
 ) {
     val gridState = rememberLazyGridState()
+    val topRowState = rememberLazyListState()
     val tileTextMeasurer = rememberTextMeasurer(cacheSize = 32)
     val scope = rememberCoroutineScope()
     val settingsFocus = remember { FocusRequester() }
@@ -138,17 +142,30 @@ fun HomeScreen(
         val first = sections.firstOrNull()?.second.orEmpty()
         if (rows) first else first.take(columns)
     }
-    val selected = remember(firstRow) {
-        { firstRow.firstOrNull { it.key == focusedKey } ?: firstRow.firstOrNull() }
+    val firstByKey = remember(firstRow) { firstRow.associateBy { it.key } }
+    val selected = remember(firstRow) { { firstByKey[focusedKey] ?: firstRow.firstOrNull() } }
+    val headerInset = with(LocalDensity.current) { Tokens.rowGap.roundToPx() }
+    // Uma única janela cobre a capa e a primeira página do catálogo. Na troca,
+    // mover o nó existente evita recompor e medir duas fileiras em pleno foco.
+    val page = if (!rows && appearance.performance == PerformanceProfile.PERFORMANCE)
+        with(LocalDensity.current) { (shelfHeight - Tokens.rowGap).roundToPx() } else 0
+    var expanded by remember(page) { mutableStateOf(false) }
+    val atTop = remember(page) {
+        derivedStateOf { !expanded && gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0 }
     }
-    val atTop = remember { derivedStateOf { gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0 } }
-    val currentFirstRow by rememberUpdatedState(firstRow)
     val defaultScroll = LocalBringIntoViewSpec.current
-    val scrollSpec = remember(defaultScroll) {
+    val scrollSpec = remember(defaultScroll, rows, headerInset, page) {
         object : BringIntoViewSpec {
             override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
-                if (atTop.value && currentFirstRow.any { it.key == focusedKey } && offset >= 0 && offset + size <= containerSize) 0f
-                else defaultScroll.calculateScrollDistance(offset, size, containerSize)
+                when {
+                    // Na grade, a passagem entre capa e catálogo é explícita. O centramento
+                    // automático da TV iniciaria outra rolagem e cortaria o título.
+                    !rows && atTop.value -> 0f
+                    !rows && offset >= page + headerInset && offset + size + headerInset <= containerSize -> 0f
+                    page > 0 -> defaultScroll.calculateScrollDistance(offset - page, size, containerSize - page)
+                    rows && atTop.value && offset >= 0 && offset + size <= containerSize -> 0f
+                    else -> defaultScroll.calculateScrollDistance(offset, size, containerSize)
+                }
         }
     }
 
@@ -159,15 +176,26 @@ fun HomeScreen(
     LaunchedEffect(restoreRequest) {
         if (restoreRequest == 0) return@LaunchedEffect
         withFrameNanos { } // дать плиткам снова стать фокусируемыми
-        val key = restoreFocus ?: sections.firstOrNull()?.second?.firstOrNull()?.key ?: return@LaunchedEffect
-        runCatching { requester(key).requestFocus() }
+        val key = restoreFocus ?: firstRow.firstOrNull()?.key ?: return@LaunchedEffect
+        if (runCatching { requester(key).requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+        gridState.scrollToItem(0)
+        if (rows && firstRow.isNotEmpty()) topRowState.scrollToItem(0)
+        withFrameNanos { }
+        firstRow.firstOrNull()?.let { runCatching { requester(it.key).requestFocus() } }
+    }
+    LaunchedEffect(sections) {
+        val visible = sections.flatMap { it.second }.mapTo(hashSetOf()) { it.key }
+        requesters.keys.retainAll(visible)
+        if (!controlOpen && focusedKey != null && focusedKey !in visible && restoreFocus !in visible) focus(null)
     }
 
     fun backToTop() {
         menuTile = null
         moving = null
         scope.launch {
+            expanded = false
             gridState.scrollToItem(0)
+            if (rows && firstRow.isNotEmpty()) topRowState.scrollToItem(0)
             focus(null)
         }
     }
@@ -197,8 +225,12 @@ fun HomeScreen(
             onFocused = {
                 returnToControls = false
                 focusedKey = tile.key
-                if (!atTop.value && firstRow.any { it.key == tile.key }) {
-                    scope.launch { gridState.scrollToItem(0) }
+                // A mudança de página tem uma posição estável e não dispara uma mola longa.
+                if (!atTop.value && tile.key in firstByKey) {
+                    expanded = false
+                    if (gridState.canScrollBackward) gridState.requestScrollToItem(0)
+                } else if (atTop.value && tile.key !in firstByKey) {
+                    if (page > 0) expanded = true else gridState.requestScrollToItem(1, -headerInset)
                 }
             },
             onClick = { onOpen(tile) },
@@ -227,7 +259,13 @@ fun HomeScreen(
     }
     // Повторное нажатие Home на домашнем экране возвращает в начало.
     LaunchedEffect(homePresses) { if (homePresses > 0) backToTop() }
-    BackHandler(enabled = !controlOpen && menuTile == null && moving == null && (isHome || !atTop.value)) { if (!atTop.value) backToTop() }
+    val offsetX by remember { derivedStateOf { topRowState.firstVisibleItemIndex != 0 || topRowState.firstVisibleItemScrollOffset != 0 } }
+    HomeBackHandler(
+        enabled = !controlOpen && menuTile == null && moving == null,
+        isHome = isHome,
+        away = { !atTop.value || (rows && offsetX) },
+        onReturn = ::backToTop,
+    )
 
     Box(
         Modifier
@@ -271,12 +309,19 @@ fun HomeScreen(
                     contentPadding = PaddingValues(start = Tokens.sidePadding, end = Tokens.sidePadding, bottom = Tokens.gridBottomPadding),
                     horizontalArrangement = Arrangement.spacedBy(Tokens.columnGap),
                     verticalArrangement = Arrangement.spacedBy(Tokens.rowGap),
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().then(
+                        if (page == 0) Modifier else Modifier.layout { measurable, bounds ->
+                            val height = bounds.maxHeight + page
+                            val child = measurable.measure(bounds.copy(minHeight = height, maxHeight = height))
+                            layout(bounds.maxWidth, bounds.maxHeight) { child.place(0, 0) }
+                        }.graphicsLayer { translationY = if (expanded) -page.toFloat() else 0f },
+                    ),
                 ) {
                     item(span = { GridItemSpan(maxLineSpan) }, contentType = "shelf") {
                         TopShelf(
                             selected, weather, appearance, wifiConnected, bluetoothState,
                             shelfHeight - Tokens.rowGap, settingsFocus, controlsFocus,
+                            returnFocus = { selected()?.let { requester(it.key) } ?: FocusRequester.Default },
                             onSettings = onAppearance,
                             onControl = { returnToControls = true; onControlCenter() },
                         )
@@ -287,7 +332,7 @@ fun HomeScreen(
                         }
                         if (rows) {
                             item(key = "row:$section", span = { GridItemSpan(maxLineSpan) }, contentType = "row") {
-                                val rowState = rememberLazyListState()
+                                val rowState = if (section == sections.first().first) topRowState else rememberLazyListState()
                                 val movingIndex = tiles.indexOfFirst { it.key == moving?.key }
                                 LaunchedEffect(movingIndex) {
                                     if (movingIndex >= 0 && rowState.layoutInfo.visibleItemsInfo.none { it.index == movingIndex }) {
@@ -343,6 +388,11 @@ fun HomeScreen(
             TileMenu(title = tile.title, options = options, onDismiss = { close() })
         }
     }
+}
+
+@Composable
+private fun HomeBackHandler(enabled: Boolean, isHome: Boolean, away: () -> Boolean, onReturn: () -> Unit) {
+    BackHandler(enabled = enabled && (isHome || away())) { if (away()) onReturn() }
 }
 
 private val confirmKeys = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)

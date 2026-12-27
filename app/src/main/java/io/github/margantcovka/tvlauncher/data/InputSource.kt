@@ -30,7 +30,7 @@ class InputSource(private val context: Context, private val symbols: SymbolTiles
                 val title = (info.loadCustomLabel(context) ?: info.loadLabel(context)).toString().ifBlank { info.id }
                 val disconnected = runCatching { tv?.getInputState(info.id) == TvInputManager.INPUT_STATE_DISCONNECTED }.getOrDefault(false)
                 val icon = if (info.type == TvInputInfo.TYPE_HDMI) R.drawable.ic_hdmi else R.drawable.ic_input
-                tiles += symbols.tile("source:" + info.id, title, Section.PROJECTOR, TileAction.Input(info.id), icon, dimmed = disconnected)
+                tiles += symbols.tile("source:" + info.id, title, Section.PROJECTOR, TileAction.Input(info.id, disconnected), icon, dimmed = disconnected)
             }
         return tiles
     }

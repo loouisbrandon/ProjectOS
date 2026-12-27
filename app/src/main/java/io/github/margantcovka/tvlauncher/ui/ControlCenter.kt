@@ -138,7 +138,7 @@ internal fun ControlCenter(
                     if (event.type == KeyEventType.KeyUp) onDismiss()
                     true
                 }
-                .background(Tokens.panel.copy(alpha = 0.96f), panelShape)
+                .background(Tokens.panel, panelShape)
                 .border(1.dp, Tokens.hairline, panelShape)
                 .padding(controlInset)
                 .verticalScroll(rememberScrollState()),

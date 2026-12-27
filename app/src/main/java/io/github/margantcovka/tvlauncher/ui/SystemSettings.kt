@@ -96,7 +96,7 @@ internal fun SystemSettings(
         }
         fun inputs() {
             tiles.filter { it.key.startsWith("source:") || it.key == "projector:usb" }.forEach { tile ->
-                add(SystemAction(tile.title, if (tile.version == 1L) "Sem sinal" else "") { openTile(tile) })
+                add(SystemAction(tile.title, if ((tile.action as? TileAction.Input)?.disconnected == true) "Sem sinal" else "") { openTile(tile) })
             }
         }
         when (category) {

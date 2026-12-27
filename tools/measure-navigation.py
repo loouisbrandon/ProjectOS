@@ -39,10 +39,10 @@ def capture(name):
 def reset_position():
     # O launcher de fábrica tem quatro itens na primeira fila e pode mudar de coluna.
     shell("for k in LEFT LEFT LEFT LEFT; do input keyevent DPAD_$k; sleep .16; done")
+    # LEFT a partir do primeiro app de fábrica salta para a faixa inferior.
     if args.device_app == "stock":
-        shell("input keyevent DPAD_UP; sleep .4; input keyevent DPAD_LEFT")
-    else:
-        time.sleep(.7)
+        shell("input keyevent DPAD_UP")
+    time.sleep(.7)
     time.sleep(1)
 
 def nav():

@@ -31,6 +31,9 @@ android {
         }
     }
 
+    // Apenas o experimento fica fora da lista de candidatos ao HOME.
+    sourceSets.getByName("debug").manifest.srcFile("src/release/AndroidManifest.xml")
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

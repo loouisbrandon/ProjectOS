@@ -113,7 +113,22 @@ class AppSource(private val context: Context, private val spec: TileSpec) {
         val insetY = ((height - width / ratio) / 2f).roundToInt().coerceAtLeast(0)
         out.eraseColor(FALLBACK_TILE)
         banner.setBounds(insetX, insetY, width - insetX, height - insetY)
-        banner.draw(Canvas(out))
+        val canvas = Canvas(out)
+        banner.draw(canvas)
+        // Estenda uma borda uniforme preservando todo o conteúdo do banner.
+        if (insetY > 0 && insetY < height / 2) {
+            for (top in listOf(true, false)) {
+                val y = if (top) insetY else height - insetY - 1
+                val ink = out.getPixel(0, y)
+                if ((1 until width).all { out.getPixel(it, y) == ink }) {
+                    val start = if (top) 0 else height - insetY
+                    canvas.save()
+                    canvas.clipRect(0, start, width, start + insetY)
+                    canvas.drawColor(ink)
+                    canvas.restore()
+                }
+            }
+        }
         return out
     }
 

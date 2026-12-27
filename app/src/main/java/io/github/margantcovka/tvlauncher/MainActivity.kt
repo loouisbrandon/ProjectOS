@@ -195,43 +195,49 @@ class MainActivity : ComponentActivity() {
         } else if (screen == Screen.MAINTENANCE) {
             androidx.activity.compose.BackHandler { screen = Screen.SYSTEM }
             val panels = androidx.compose.runtime.remember { hardware.available() }
-            MaintenanceScreen(
-                onStorage = panels[DeviceCapabilities.Panel.STORAGE]?.let { endpoint -> { launcher.open(TileAction.Native(endpoint)) } },
-                onNetwork = panels[DeviceCapabilities.Panel.NETWORK]?.let { endpoint -> { launcher.open(TileAction.Native(endpoint)) } },
-                onApps = { manageOrigin = Screen.MAINTENANCE; screen = Screen.SETTINGS },
-                onResetAppearance = {
-                    appearance = Appearance()
-                    repository.prefs.appearance = appearance
-                    selectBackground(Background.DYNAMIC)
-                },
-            )
+            settingsState.SaveableStateProvider("maintenance") {
+                MaintenanceScreen(
+                    onStorage = panels[DeviceCapabilities.Panel.STORAGE]?.let { endpoint -> { launcher.open(TileAction.Native(endpoint)) } },
+                    onNetwork = panels[DeviceCapabilities.Panel.NETWORK]?.let { endpoint -> { launcher.open(TileAction.Native(endpoint)) } },
+                    onApps = { manageOrigin = Screen.MAINTENANCE; screen = Screen.SETTINGS },
+                    onResetAppearance = {
+                        appearance = Appearance()
+                        repository.prefs.appearance = appearance
+                        selectBackground(Background.DYNAMIC)
+                    },
+                )
+            }
         } else if (screen == Screen.APPEARANCE) {
             androidx.activity.compose.BackHandler { screen = Screen.SYSTEM }
-            AppearanceScreen(
-                appearance, background, wallpaper != null, weatherSettings.enabled,
-                onAppearance = { value ->
-                    repository.prefs.appearance = value
-                    appearance = value
-                },
-                onBackground = ::selectBackground,
-                onWallpaper = ::chooseWallpaper,
-                onToggleWeather = { weatherSource.enabled = !weatherSource.enabled; weatherChanged() },
-                onSettings = { manageOrigin = Screen.APPEARANCE; screen = Screen.SETTINGS },
-            )
+            settingsState.SaveableStateProvider("appearance") {
+                AppearanceScreen(
+                    appearance, background, wallpaper != null, weatherSettings.enabled,
+                    onAppearance = { value ->
+                        repository.prefs.appearance = value
+                        appearance = value
+                    },
+                    onBackground = ::selectBackground,
+                    onWallpaper = ::chooseWallpaper,
+                    onToggleWeather = { weatherSource.enabled = !weatherSource.enabled; weatherChanged() },
+                    onSettings = { manageOrigin = Screen.APPEARANCE; screen = Screen.SETTINGS },
+                )
+            }
         } else if (screen == Screen.SETTINGS && current != null) {
-            SettingsScreen(
-                catalog = current,
-                onToggleHidden = { tile -> repository.prefs.setHidden(tile.key, tile.key !in current.hidden); rearrange() },
-                onResetOrder = { repository.prefs.resetOrder(); rearrange(); toast(getString(R.string.toast_order_reset)) },
-                weather = weatherSettings,
-                onToggleWeather = { weatherSource.enabled = !weatherSource.enabled; weatherChanged() },
-                onToggleUnits = { weatherSource.fahrenheit = !weatherSource.fahrenheit; weatherChanged() },
-                onChooseCity = { screen = Screen.CITY },
-                onBluetoothStatus = if (Build.VERSION.SDK_INT >= 31 && bluetooth != null && !canReadBluetooth) {
-                    { bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT) }
-                } else null,
-                onBack = { screen = manageOrigin },
-            )
+            settingsState.SaveableStateProvider("management") {
+                SettingsScreen(
+                    catalog = current,
+                    onToggleHidden = { tile -> repository.prefs.setHidden(tile.key, tile.key !in current.hidden); rearrange() },
+                    onResetOrder = { repository.prefs.resetOrder(); rearrange(); toast(getString(R.string.toast_order_reset)) },
+                    weather = weatherSettings,
+                    onToggleWeather = { weatherSource.enabled = !weatherSource.enabled; weatherChanged() },
+                    onToggleUnits = { weatherSource.fahrenheit = !weatherSource.fahrenheit; weatherChanged() },
+                    onChooseCity = { screen = Screen.CITY },
+                    onBluetoothStatus = if (Build.VERSION.SDK_INT >= 31 && bluetooth != null && !canReadBluetooth) {
+                        { bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT) }
+                    } else null,
+                    onBack = { screen = manageOrigin },
+                )
+            }
         } else {
             Box {
                 HomeScreen(
@@ -392,7 +398,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         // On this projector, JmLauncher dispatches Home as a bare explicit intent.
         val vendorHome = intent.action == null && intent.component?.className == javaClass.name
-        if (intent.hasCategory(Intent.CATEGORY_HOME) || vendorHome) {
+        if (!packageName.endsWith(".cinema") && (intent.hasCategory(Intent.CATEGORY_HOME) || vendorHome)) {
             isHome = true
             if (screen != Screen.HOME) screen = Screen.HOME else homePresses++
         }

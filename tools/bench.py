@@ -6,7 +6,7 @@
 `dumpsys gfxinfo … framestats` и печатает сводку: сколько кадров опоздало и где
 ушло время — UI-поток, RenderThread, GPU, ожидание буфера.
 
-    tools/bench.py [--serial 10.100.102.13:5555] [--runs 2] [--label текст]
+    tools/bench.py --serial SERIAL [--runs 2] [--label текст]
 """
 import argparse
 import os
@@ -16,8 +16,8 @@ import subprocess
 import sys
 import time
 
-PKG = "io.github.margantcovka.tvlauncher"
-ACTIVITY = f"{PKG}/.MainActivity"
+PKG = "io.github.margantcovka.tvlauncher.projectos.cinema"
+ACTIVITY = f"{PKG}/io.github.margantcovka.tvlauncher.MainActivity"
 ADB = os.environ.get("ADB", "/opt/homebrew/share/android-commandlinetools/platform-tools/adb")
 PORT = 1080
 VSYNC_NS = 16_666_667
@@ -148,7 +148,7 @@ def report(frames, summary, label):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--serial", default="10.100.102.13:5555")
+    ap.add_argument("--serial", required=True)
     ap.add_argument("--runs", type=int, default=2)
     ap.add_argument("--label", default="run")
     ap.add_argument("--dbg", type=int, default=0, help="биты Debug.kt: что выключить в отрисовке")

@@ -12,7 +12,7 @@ enum class Section { FAVORITES, APPS, PROJECTOR, MORE }
 sealed interface TileAction {
     data class App(val component: ComponentName, val category: String) : TileAction
     /** Вход ТВ (HDMI, AV) по id из TvInputManager. */
-    data class Input(val inputId: String) : TileAction
+    data class Input(val inputId: String, val disconnected: Boolean) : TileAction
     /** Явная activity: эфирное ТВ, стандартный домашний экран. */
     data class Activity(val component: ComponentName) : TileAction
     data class Native(val intent: Intent) : TileAction

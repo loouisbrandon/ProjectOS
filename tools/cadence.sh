@@ -3,9 +3,10 @@
 # в SurfaceFlinger. ~16.7 мс — панель на 60 Гц, ~20 мс — застряла на 50 Гц (Android при
 # этом продолжает считать, что 60, и bench.py показывает почти все кадры опоздавшими).
 # Лечится перезагрузкой телевизора.
-SERIAL="${SERIAL:-10.100.102.13:5555}"
+SERIAL="${SERIAL:?Informe o serial ADB validado}"
 ADB="${ADB:-/opt/homebrew/share/android-commandlinetools/platform-tools/adb}"
-LAYER='io.github.margantcovka.tvlauncher/io.github.margantcovka.tvlauncher.MainActivity#0'
+LAYER=$("$ADB" -s "$SERIAL" shell dumpsys SurfaceFlinger --list | tr -d '\r' | grep -F 'io.github.margantcovka.tvlauncher.projectos.cinema/io.github.margantcovka.tvlauncher.MainActivity#' | head -n 1)
+[[ -n "$LAYER" ]] || { echo 'Abra o ProjectOS Cinema.' >&2; exit 1; }
 "$ADB" -s "$SERIAL" shell dumpsys SurfaceFlinger --latency-clear >/dev/null 2>&1
 for k in RIGHT RIGHT RIGHT RIGHT LEFT LEFT LEFT LEFT; do
   "$ADB" -s "$SERIAL" shell input keyevent "DPAD_$k" >/dev/null 2>&1
