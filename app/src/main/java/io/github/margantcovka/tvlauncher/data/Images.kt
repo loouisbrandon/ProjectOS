@@ -1,15 +1,17 @@
 package io.github.margantcovka.tvlauncher.data
 
 import android.graphics.Bitmap
-import android.graphics.BitmapShader
 import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.ColorUtils
 
 /**
  * Всё, что дорого рисовать на слабом GPU телевизора (скруглённые углы, тени, размытие),
@@ -17,35 +19,32 @@ import androidx.compose.ui.graphics.asImageBitmap
  */
 object Images {
 
-    /** Фон top shelf в пикселях: ширина экрана × высота области полки (960×420 dp). */
-    const val SHELF_W = 64
-    const val SHELF_H = 28
+    /** Apenas luz e cor difusas chegam à prateleira superior. */
+    const val SHELF_W = 32
+    const val SHELF_H = 14
 
-    /** Плитка со скруглёнными углами; содержимое обрезается по центру (cover). */
+    /** Finaliza o bitmap privado do cartão in-place, sem outra cópia ARGB. */
     fun roundedTile(content: Bitmap, spec: TileSpec): Bitmap {
-        val out = Bitmap.createBitmap(spec.widthPx, spec.heightPx, Bitmap.Config.ARGB_8888)
-        val scale = maxOf(spec.widthPx.toFloat() / content.width, spec.heightPx.toFloat() / content.height)
-        val matrix = Matrix().apply {
-            setScale(scale, scale)
-            postTranslate((spec.widthPx - content.width * scale) / 2f, (spec.heightPx - content.height * scale) / 2f)
+        val outside = Path().apply {
+            addRoundRect(0f, 0f, spec.widthPx.toFloat(), spec.heightPx.toFloat(), spec.cornerPx, spec.cornerPx, Path.Direction.CW)
+            fillType = Path.FillType.INVERSE_WINDING
         }
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-            shader = BitmapShader(content, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { setLocalMatrix(matrix) }
+        val clear = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
         }
-        Canvas(out).drawRoundRect(RectF(0f, 0f, spec.widthPx.toFloat(), spec.heightPx.toFloat()), spec.cornerPx, spec.cornerPx, paint)
-        return out
+        Canvas(content).drawPath(outside, clear)
+        return content
     }
 
     /** A continuous backdrop keeps the installed app's original icon recognizable. */
     fun iconContent(icon: Bitmap, width: Int, height: Int, fallback: Int): Bitmap {
-        val edges = edgeColors(icon)
+        val edges = edgeColors(icon, fallback)
         val out = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
-        drawCardBackdrop(canvas, width, height, edges?.first ?: fallback, edges?.second ?: fallback)
-        val size = height * 0.76f
-        val left = (width - size) / 2f
-        val top = (height - size) / 2f
-        canvas.drawBitmap(icon, null, RectF(left, top, left + size, top + size), Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
+        drawCardBackdrop(canvas, width, height, edges.first, edges.second)
+        val left = (width - icon.width) / 2
+        val top = (height - icon.height) / 2
+        canvas.drawBitmap(icon, null, Rect(left, top, left + icon.width, top + icon.height), null)
         return out
     }
 
@@ -80,69 +79,92 @@ object Images {
         return out to margin
     }
 
-    fun tileSpec(widthPx: Int, heightPx: Int, cornerPx: Float, shadowBlurPx: Float): TileSpec {
-        val (shadow, margin) = tileShadow(widthPx, heightPx, cornerPx, shadowBlurPx)
-        return TileSpec(widthPx, heightPx, cornerPx, shadow.asImageBitmap(), margin)
-    }
+    fun tileSpec(widthPx: Int, heightPx: Int, cornerPx: Float, shadowBlurPx: Float) =
+        TileSpec(widthPx, heightPx, cornerPx, shadowBlurPx)
 
     /**
      * Сильно размытая, насыщенная и притемнённая копия для фона top shelf,
      * обрезанная по центру под пропорции области полки.
      */
     fun shelfPixels(source: Bitmap): IntArray {
-        val cropH = minOf(source.height, source.width * SHELF_H / SHELF_W)
-        var bmp = Bitmap.createBitmap(source, 0, (source.height - cropH) / 2, source.width, cropH)
-        // Уменьшаем в несколько шагов: один большой шаг даёт рябь вместо усреднения.
-        while (bmp.width / 2 >= SHELF_W * 2) {
-            bmp = Bitmap.createScaledBitmap(bmp, bmp.width / 2, maxOf(1, bmp.height / 2), true)
-        }
-        bmp = Bitmap.createScaledBitmap(bmp, SHELF_W, SHELF_H, true)
+        val cropH = (source.width * SHELF_H / SHELF_W).coerceIn(1, source.height)
+        val top = (source.height - cropH) / 2
+        val bmp = Bitmap.createBitmap(SHELF_W, SHELF_H, Bitmap.Config.ARGB_8888)
+        Canvas(bmp).drawBitmap(
+            source, Rect(0, top, source.width, top + cropH), Rect(0, 0, SHELF_W, SHELF_H),
+            Paint(Paint.FILTER_BITMAP_FLAG),
+        )
         val px = IntArray(SHELF_W * SHELF_H)
         bmp.getPixels(px, 0, SHELF_W, 0, 0, SHELF_W, SHELF_H)
-        repeat(3) {
-            boxBlur(px, SHELF_W, SHELF_H, radius = 3, horizontal = true)
-            boxBlur(px, SHELF_W, SHELF_H, radius = 3, horizontal = false)
+        val scratch = IntArray(px.size)
+        repeat(2) {
+            boxBlur(px, scratch, SHELF_W, SHELF_H)
+            boxBlur(scratch, px, SHELF_H, SHELF_W)
         }
         for (i in px.indices) px[i] = tone(px[i])
         return px
     }
 
-    /**
-     * Средний цвет крайних столбцов иконки (средние 60% высоты, без скруглённых углов).
-     * null, если края прозрачные — тогда фон плитки нейтральный.
-     */
-    private fun edgeColors(icon: Bitmap): Pair<Int, Int>? {
-        val left = columnAverage(icon, (icon.width * 0.03f).toInt()) ?: return null
-        val right = columnAverage(icon, (icon.width * 0.97f).toInt() - 1) ?: return null
-        return left to right
-    }
-
-    private fun columnAverage(bmp: Bitmap, x: Int): Int? {
-        val top = (bmp.height * 0.2f).toInt()
-        val count = maxOf(1, (bmp.height * 0.6f).toInt())
-        var r = 0; var g = 0; var b = 0; var n = 0
-        for (y in top until top + count) {
-            val c = bmp.getPixel(x, y)
-            if (Color.alpha(c) < 200) continue
-            r += Color.red(c); g += Color.green(c); b += Color.blue(c); n++
+    /** Estende as bordas de ícones opacos. Para ícones recortados, usa a tinta do símbolo. */
+    private fun edgeColors(icon: Bitmap, fallback: Int): Pair<Int, Int> {
+        val sample = IntArray(maxOf(icon.width, icon.height))
+        val top = icon.height / 5
+        val length = icon.height - top * 2
+        fun edge(x: Int): Int? {
+            icon.getPixels(sample, 0, 1, x, top, 1, length)
+            return averageInk(sample, length, length / 2)
         }
-        if (n < count / 2) return null
-        return Color.rgb(r / n, g / n, b / n)
+        val inset = icon.width / 32
+        val left = edge(inset)
+        val right = edge(icon.width - inset - 1)
+        if (left != null && right != null) return left to right
+
+        icon.getPixels(sample, 0, icon.width, 0, icon.height / 2, icon.width, 1)
+        val ink = averageInk(sample, icon.width, 1) ?: return fallback to fallback
+        // Preserva contraste de símbolos escuros, inclusive na projeção com luz ambiente.
+        if (ColorUtils.calculateLuminance(ink) < 0.16) {
+            return ColorUtils.blendARGB(ink, Color.WHITE, 0.93f) to ColorUtils.blendARGB(ink, Color.WHITE, 0.72f)
+        }
+        return ColorUtils.blendARGB(fallback, ink, 0.28f) to ColorUtils.blendARGB(fallback, Color.BLACK, 0.45f)
     }
 
-    private fun boxBlur(px: IntArray, w: Int, h: Int, radius: Int, horizontal: Boolean) {
-        val lines = if (horizontal) h else w
-        val len = if (horizontal) w else h
-        val line = IntArray(len)
-        for (l in 0 until lines) {
-            for (i in 0 until len) line[i] = px[if (horizontal) l * w + i else i * w + l]
-            for (i in 0 until len) {
-                var r = 0; var g = 0; var b = 0; var n = 0
-                for (k in -radius..radius) {
-                    val c = line[(i + k).coerceIn(0, len - 1)]
-                    r += Color.red(c); g += Color.green(c); b += Color.blue(c); n++
-                }
-                px[if (horizontal) l * w + i else i * w + l] = Color.rgb(r / n, g / n, b / n)
+    private fun averageInk(sample: IntArray, length: Int, minimum: Int): Int? {
+        var red = 0
+        var green = 0
+        var blue = 0
+        var count = 0
+        for (index in 0 until length) {
+            val color = sample[index]
+            if (Color.alpha(color) < 200) continue
+            red += Color.red(color)
+            green += Color.green(color)
+            blue += Color.blue(color)
+            count++
+        }
+        if (count < maxOf(1, minimum)) return null
+        return Color.rgb(red / count, green / count, blue / count)
+    }
+
+    /** Janela de cinco amostras. A transposição deixa a próxima passagem ler linhas contíguas. */
+    private fun boxBlur(source: IntArray, output: IntArray, width: Int, height: Int) {
+        for (y in 0 until height) {
+            val row = y * width
+            var red = 0
+            var green = 0
+            var blue = 0
+            for (offset in -2..2) {
+                val pixel = source[row + offset.coerceAtLeast(0)]
+                red += Color.red(pixel)
+                green += Color.green(pixel)
+                blue += Color.blue(pixel)
+            }
+            for (x in 0 until width) {
+                output[x * height + y] = Color.rgb(red / 5, green / 5, blue / 5)
+                val leaving = source[row + (x - 2).coerceAtLeast(0)]
+                val entering = source[row + (x + 3).coerceAtMost(width - 1)]
+                red += Color.red(entering) - Color.red(leaving)
+                green += Color.green(entering) - Color.green(leaving)
+                blue += Color.blue(entering) - Color.blue(leaving)
             }
         }
     }

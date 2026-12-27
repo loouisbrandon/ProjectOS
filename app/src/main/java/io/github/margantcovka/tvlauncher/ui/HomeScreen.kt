@@ -5,14 +5,11 @@ import io.github.margantcovka.tvlauncher.R
 import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -25,7 +22,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -45,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -69,7 +66,7 @@ import io.github.margantcovka.tvlauncher.data.TileAction
 import io.github.margantcovka.tvlauncher.data.TileSpec
 import kotlinx.coroutines.launch
 
-private val sectionStyle = TextStyle(color = Tokens.textSecondary, fontSize = Tokens.sectionLabelSize, fontFamily = InterDisplay, fontWeight = FontWeight.SemiBold)
+private val sectionStyle = TextStyle(color = Tokens.textPrimary, fontSize = Tokens.sectionLabelSize, fontFamily = InterDisplay, fontWeight = FontWeight.SemiBold)
 
 /** Перестановка: раздел, текущий порядок его видимых плиток и перемещаемая плитка. */
 private class MoveState(val section: Section, val keys: SnapshotStateList<String>, val original: List<String>, val key: String)
@@ -85,6 +82,7 @@ fun HomeScreen(
     catalog: Catalog?,
     spec: TileSpec,
     isHome: Boolean,
+    controlOpen: Boolean,
     homePresses: Int,
     weather: Weather?,
     background: Background,
@@ -103,6 +101,9 @@ fun HomeScreen(
     val gridState = rememberLazyGridState()
     val tileTextMeasurer = rememberTextMeasurer(cacheSize = 32)
     val scope = rememberCoroutineScope()
+    val settingsFocus = remember { FocusRequester() }
+    val controlsFocus = remember { FocusRequester() }
+    var returnToControls by remember { mutableStateOf(false) }
     val requesters = remember { HashMap<String, FocusRequester>() }
     fun requester(key: String) = requesters.getOrPut(key) { FocusRequester() }
 
@@ -114,8 +115,11 @@ fun HomeScreen(
     var restoreRequest by remember { mutableIntStateOf(0) }
 
     val move = moving
-    val order = if (appearance.sections == SectionOrder.INPUTS_FIRST)
-        listOf(Section.FAVORITES, Section.PROJECTOR, Section.APPS, Section.MORE) else Section.entries
+    val order = remember(appearance.sections) {
+        if (appearance.sections == SectionOrder.INPUTS_FIRST) {
+            listOf(Section.FAVORITES, Section.PROJECTOR, Section.APPS, Section.MORE)
+        } else Section.entries
+    }
     val sections = remember(catalog, order, move, move?.keys?.toList()) {
         order.mapNotNull { section ->
             val visible = catalog?.visible(section).orEmpty()
@@ -133,6 +137,9 @@ fun HomeScreen(
     val firstRow = remember(sections, rows, columns) {
         val first = sections.firstOrNull()?.second.orEmpty()
         if (rows) first else first.take(columns)
+    }
+    val selected = remember(firstRow) {
+        { firstRow.firstOrNull { it.key == focusedKey } ?: firstRow.firstOrNull() }
     }
     val atTop = remember { derivedStateOf { gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0 } }
     val currentFirstRow by rememberUpdatedState(firstRow)
@@ -188,6 +195,7 @@ fun HomeScreen(
             appearance = appearance,
             moving = moving?.key == tile.key, position = index,
             onFocused = {
+                returnToControls = false
                 focusedKey = tile.key
                 if (!atTop.value && firstRow.any { it.key == tile.key }) {
                     scope.launch { gridState.scrollToItem(0) }
@@ -195,26 +203,41 @@ fun HomeScreen(
             },
             onClick = { onOpen(tile) },
             onLongClick = { menuTile = tile },
-            modifier = Modifier.focusRequester(requester(tile.key)),
+            modifier = Modifier.focusRequester(requester(tile.key))
+                .focusProperties {
+                    if (tile.section == sections.firstOrNull()?.first && (rows || index < columns)) {
+                        up = if (!rows && index > columns / 2) controlsFocus else settingsFocus
+                    }
+                },
         )
     }
-    val rowInset = 10.dp
+    val rowInset = Tokens.tileInset
     val rowTileWidth = (LocalConfiguration.current.screenWidthDp.dp - (Tokens.sidePadding + rowInset) * 2 -
         Tokens.columnGap * (columns - 1)) / columns
 
     // Фокус на первую плитку, когда список впервые загрузился.
     val hasTiles = sections.isNotEmpty()
-    LaunchedEffect(hasTiles) { if (hasTiles && focusedKey == null) focus(null) }
+    var overlayWasOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(hasTiles, controlOpen) {
+        if (!controlOpen && hasTiles) {
+            if (overlayWasOpen && returnToControls) controlsFocus.requestFocus()
+            else if (overlayWasOpen || focusedKey == null) focus(focusedKey)
+        }
+        overlayWasOpen = controlOpen
+    }
     // Повторное нажатие Home на домашнем экране возвращает в начало.
     LaunchedEffect(homePresses) { if (homePresses > 0) backToTop() }
-    BackHandler(enabled = menuTile == null && moving == null && (isHome || !atTop.value)) { if (!atTop.value) backToTop() }
+    BackHandler(enabled = !controlOpen && menuTile == null && moving == null && (isHome || !atTop.value)) { if (!atTop.value) backToTop() }
 
     Box(
         Modifier
             .fillMaxSize()
             .onPreviewKeyEvent { event ->
                 if (event.key == Key.Menu && moving == null && menuTile == null) {
-                    if (event.type == KeyEventType.KeyUp) onControlCenter()
+                    if (event.type == KeyEventType.KeyUp) {
+                        returnToControls = false
+                        onControlCenter()
+                    }
                     return@onPreviewKeyEvent true
                 }
                 if (moving == null) return@onPreviewKeyEvent false
@@ -232,13 +255,7 @@ fun HomeScreen(
                 true
             },
     ) {
-        TopShelf(
-            selected = { firstRow.firstOrNull { it.key == focusedKey } ?: firstRow.firstOrNull() },
-            visible = { atTop.value },
-            weather = weather, background = background, wallpaper = wallpaper,
-            appearance = appearance, wifiConnected = wifiConnected, bluetoothState = bluetoothState,
-            shelfHeight = shelfHeight, rows = rows,
-        )
+        ShelfBackdrop(selected, { atTop.value }, background, wallpaper, appearance, shelfHeight)
 
         when {
             catalog == null -> Unit
@@ -257,17 +274,12 @@ fun HomeScreen(
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     item(span = { GridItemSpan(maxLineSpan) }, contentType = "shelf") {
-                        Box(Modifier.fillMaxSize().height(shelfHeight - Tokens.rowGap), contentAlignment = Alignment.BottomEnd) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                val chip = Modifier.background(appearance.theme.palette.base.copy(alpha = 0.8f), RoundedCornerShape(12.dp))
-                                FocusRow(onClick = onAppearance, modifier = chip) { color ->
-                                    BasicText("Configurações", style = TextStyle(color = color, fontFamily = InterDisplay, fontSize = Tokens.sectionLabelSize))
-                                }
-                                FocusRow(onClick = onControlCenter, modifier = chip) { color ->
-                                    BasicText("Controle rápido", style = TextStyle(color = color, fontFamily = InterDisplay, fontSize = Tokens.sectionLabelSize))
-                                }
-                            }
-                        }
+                        TopShelf(
+                            selected, weather, appearance, wifiConnected, bluetoothState,
+                            shelfHeight - Tokens.rowGap, settingsFocus, controlsFocus,
+                            onSettings = onAppearance,
+                            onControl = { returnToControls = true; onControlCenter() },
+                        )
                     }
                     sections.forEach { (section, tiles) ->
                         item(key = "label:$section", span = { GridItemSpan(maxLineSpan) }, contentType = "label") {

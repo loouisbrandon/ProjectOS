@@ -8,7 +8,7 @@ import android.provider.Settings
 import io.github.margantcovka.tvlauncher.R
 
 /** Собирает все плитки главного экрана и применяет порядок и скрытие из [LauncherPrefs]. */
-class LauncherRepository(private val context: Context, spec: TileSpec) {
+class LauncherRepository(private val context: Context, private val spec: TileSpec) {
 
     val prefs = LauncherPrefs(context)
     private val apps = AppSource(context, spec)
@@ -16,14 +16,21 @@ class LauncherRepository(private val context: Context, spec: TileSpec) {
     private val inputs = InputSource(context, symbols)
 
     /** Последний набор плиток в порядке по умолчанию: настройки переставляют его без перечитывания системы. */
-    private var tiles: List<LauncherTile> = emptyList()
+    @Volatile private var tiles: List<LauncherTile> = emptyList()
 
     fun load(): Catalog {
+        if (tiles.isEmpty()) spec.shadow.prepareToDraw()
         val activities = apps.launcherActivities()
         // ТВ-приложение производителя становится плиткой «Телевизор» в источниках, а не приложением.
-        val liveTv = activities.map { it.info }.firstOrNull { it.activityInfo.packageName in TV_APPS }
-            ?.let { ComponentName(it.activityInfo.packageName, it.activityInfo.name) }
-        tiles = apps.load(activities, exclude = TV_APPS) + inputs.load(liveTv) + projector() + more()
+        val liveTv = activities.firstOrNull { it.info.activityInfo.packageName in TV_APPS }
+            ?.info?.activityInfo?.let { ComponentName(it.packageName, it.name) }
+        val appTiles = apps.load(activities, exclude = TV_APPS, previous = tiles)
+        tiles = buildList {
+            addAll(appTiles)
+            addAll(inputs.load(liveTv))
+            addAll(projector())
+            addAll(more())
+        }
         return arrange()
     }
 
@@ -64,10 +71,11 @@ class LauncherRepository(private val context: Context, spec: TileSpec) {
         )
         // Если стандартный экран отключён (чтобы Home открывал этот лаунчер), плитка ведёт
         // на его страницу в настройках с кнопкой «Включить» — так можно вернуться без компьютера.
-        val stock = STOCK_HOMES.firstOrNull { apps.isEnabled(it.packageName) != null }
-        if (stock != null) {
-            val action = if (apps.isEnabled(stock.packageName) == true) TileAction.Activity(stock) else TileAction.AppDetails(stock.packageName)
+        for (stock in STOCK_HOMES) {
+            val enabled = apps.isEnabled(stock.packageName) ?: continue
+            val action = if (enabled) TileAction.Activity(stock) else TileAction.AppDetails(stock.packageName)
             list += symbols.tile("more:stockhome", context.getString(R.string.tile_stock_home), Section.MORE, action, R.drawable.ic_home)
+            break
         }
         return list
     }

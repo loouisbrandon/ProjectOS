@@ -3,6 +3,9 @@ package io.github.margantcovka.tvlauncher.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
 import android.net.Uri
 import android.util.AtomicFile
 import java.io.File
@@ -30,8 +33,13 @@ class Wallpaper(private val context: Context) {
         val scale = maxOf(640f / image.width, 360f / image.height)
         val cropWidth = (640 / scale).toInt().coerceIn(1, image.width)
         val cropHeight = (360 / scale).toInt().coerceIn(1, image.height)
-        val crop = Bitmap.createBitmap(image, (image.width - cropWidth) / 2, (image.height - cropHeight) / 2, cropWidth, cropHeight)
-        val preview = Bitmap.createScaledBitmap(crop, 640, 360, true)
+        val left = (image.width - cropWidth) / 2
+        val top = (image.height - cropHeight) / 2
+        val preview = Bitmap.createBitmap(640, 360, Bitmap.Config.ARGB_8888)
+        Canvas(preview).drawBitmap(
+            image, Rect(left, top, left + cropWidth, top + cropHeight),
+            Rect(0, 0, preview.width, preview.height), Paint(Paint.FILTER_BITMAP_FLAG),
+        )
         val output = file.startWrite()
         try {
             if (!preview.compress(Bitmap.CompressFormat.JPEG, 85, output)) throw IOException("Cannot save image")

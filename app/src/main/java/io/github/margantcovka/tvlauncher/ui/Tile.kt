@@ -24,6 +24,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.onClick as accessibilityClick
+import androidx.compose.ui.semantics.onLongClick as accessibilityHold
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.drawscope.scale
@@ -80,15 +84,15 @@ fun Tile(
     }
     val animated = if (motion == Motion.OFF) null else animateFloatAsState(
         targetValue = if (focused || moving) {
-            if (motion == Motion.SUBTLE) 1.045f else Tokens.focusedScale
+            if (motion == Motion.SUBTLE) Tokens.subtleScale else Tokens.focusedScale
         } else 1f,
-        animationSpec = tween(if (motion == Motion.SUBTLE) 75 else 135),
+        animationSpec = tween(if (motion == Motion.SUBTLE) Tokens.subtleMs else Tokens.focusMs, easing = Tokens.focusCurve),
         label = "card focus",
     )
     val requester = remember { BringIntoViewRequester() }
-    LaunchedEffect(position) { if (moving) requester.bringIntoView() }
+    if (moving) LaunchedEffect(position) { requester.bringIntoView() }
 
-    val labelHeight = if (appearance.labels == CardLabels.NONE) 6.dp else 25.dp
+    val labelHeight = if (appearance.labels == CardLabels.NONE) 6.dp else Tokens.tileCaption
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         Box(
             Modifier.fillMaxWidth(appearance.cardSize.fraction)
@@ -100,7 +104,12 @@ fun Tile(
                     if (it.isFocused) onFocused()
                 }
                 .remoteClick(onClick, onLongClick)
-                .semantics { contentDescription = tile.title }
+                .semantics {
+                    contentDescription = tile.title
+                    role = Role.Button
+                    accessibilityClick { onClick(); true }
+                    accessibilityHold { onLongClick(); true }
+                }
                 .focusable()
                 .drawWithCache {
                     val imageSize = IntSize(size.width.roundToInt(), size.height.roundToInt())
@@ -109,20 +118,24 @@ fun Tile(
                         measurer.measure(tile.title, labelStyle, overflow = TextOverflow.Ellipsis,
                             maxLines = 1, constraints = Constraints.fixedWidth(imageSize.width))
                     }
-                    val labelOffset = Offset(0f, size.height + 8.dp.toPx())
-                    val stroke = 2.dp.toPx()
-                    val outlineTop = Offset(stroke / 2f, stroke / 2f)
-                    val outlineSize = Size(size.width - stroke, size.height - stroke)
+                    val labelOffset = Offset(0f, size.height + 9.dp.toPx())
+                    val stroke = Tokens.focusRing.toPx()
+                    val outside = Tokens.ringGap.toPx() + stroke / 2
+                    val outlineTop = Offset(-outside, -outside)
+                    val outlineSize = Size(size.width + 2 * outside, size.height + 2 * outside)
                     val k = size.width / spec.widthPx
-                    val corner = CornerRadius(spec.cornerPx * k)
+                    val corner = CornerRadius(spec.cornerPx * k + outside)
                     val outline = Stroke(stroke)
                     val margin = spec.shadowMarginPx * k
                     val shadowOffset = IntOffset(-margin.roundToInt(), -margin.roundToInt())
                     val shadowSize = IntSize((size.width + 2 * margin).roundToInt(), (size.height + 2 * margin).roundToInt())
                     onDrawBehind {
                         val selected = focused || moving
-                        val zoom = if (fast || Debug.off(Debug.NO_SCALE)) 1f else animated?.value
-                            ?: if (selected) Tokens.focusedScale else 1f
+                        val zoom = when {
+                            Debug.off(Debug.NO_SCALE) -> 1f
+                            fast -> if (selected) Tokens.subtleScale else 1f
+                            else -> animated?.value ?: if (selected) Tokens.focusedScale else 1f
+                        }
                         scale(zoom) {
                             if (selected && !fast && !Debug.off(Debug.NO_SHADOW)) {
                                 drawImage(spec.shadow, dstOffset = shadowOffset, dstSize = shadowSize, filterQuality = FilterQuality.Low)
@@ -131,7 +144,7 @@ fun Tile(
                                 tile.image, dstSize = imageSize, filterQuality = FilterQuality.Low,
                             )
                             if (selected) {
-                                drawRoundRect(palette.accent, outlineTop, outlineSize, corner, style = outline)
+                                drawRoundRect(if (moving) palette.accent else Tokens.rowFocused, outlineTop, outlineSize, corner, style = outline)
                             }
                         }
                         if (showLabel && (selected || appearance.labels == CardLabels.ALWAYS)) {

@@ -228,6 +228,7 @@ class MainActivity : ComponentActivity() {
                     catalog = current,
                     spec = spec,
                     isHome = isHome,
+                    controlOpen = screen == Screen.CONTROL,
                     homePresses = homePresses,
                     weather = weather,
                     background = background,
@@ -392,7 +393,7 @@ class MainActivity : ComponentActivity() {
     private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
 
     private fun Catalog.sameAs(other: Catalog?): Boolean =
-        other != null && hidden == other.hidden && all.size == other.all.size && all.indices.all { all[it] === other.all[it] }
+        other != null && hidden == other.hidden && all.size == other.all.size && all.indices.all { all[it] == other.all[it] }
 
     /** Размер плитки в пикселях при фокусном масштабе — под него готовятся картинки. */
     private fun tileSpec(): TileSpec {

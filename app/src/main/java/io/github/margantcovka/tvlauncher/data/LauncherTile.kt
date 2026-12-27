@@ -3,6 +3,7 @@ package io.github.margantcovka.tvlauncher.data
 import android.content.ComponentName
 import android.content.Intent
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 
 /** Раздел главного экрана: приложения, потом источники, потом «Ещё». */
 enum class Section { FAVORITES, APPS, PROJECTOR, MORE }
@@ -40,15 +41,18 @@ data class LauncherTile(
         get() = action !is TileAction.LauncherSettings
 }
 
-/**
- * Размеры плитки в пикселях при максимальном (фокусном) масштабе и общая тень.
- * Плитка в фокусе рисуется 1:1, без растягивания.
- */
-class TileSpec(
+/** Dimensões do cartão em foco e sombra compartilhada entre os itens. */
+data class TileSpec(
     val widthPx: Int,
     val heightPx: Int,
     val cornerPx: Float,
-    val shadow: ImageBitmap,
-    /** Отступ тени от краёв плитки в пикселях картинки тени. */
-    val shadowMarginPx: Int,
-)
+    private val shadowBlurPx: Float,
+) {
+    // O repositório prepara a sombra na primeira carga fora da thread de UI.
+    private val shadowData by lazy {
+        val (bitmap, margin) = Images.tileShadow(widthPx, heightPx, cornerPx, shadowBlurPx)
+        bitmap.asImageBitmap() to margin
+    }
+    val shadow: ImageBitmap get() = shadowData.first
+    val shadowMarginPx: Int get() = shadowData.second
+}
