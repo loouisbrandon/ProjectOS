@@ -21,4 +21,4 @@ Instale JDK 21 e Android SDK com plataforma `android-37`, Build Tools `37.0.0` e
 
 O APK sai em `app/build/outputs/apk/release/app-release.apk`. A compilação usa a chave de debug local: um APK compilado no outro PC normalmente não atualiza o APK da release sobre uma instalação existente. Para manter os dados numa atualização, use um APK assinado com o mesmo certificado.
 
-[Design System](docs/PJ-03_DESIGN_SYSTEM.md) · [Checkpoints de desempenho](docs/PJ-05_CHECKPOINTS.md) · [Projeto de origem](docs/UPSTREAM.md) · [Licença](LICENSE)
+[Guia para outro projetor: histórico e roteiro](docs/GUIA_OUTRO_PROJETOR.md) · [Design System](docs/PJ-03_DESIGN_SYSTEM.md) · [Checkpoints de desempenho](docs/PJ-05_CHECKPOINTS.md) · [Projeto de origem](docs/UPSTREAM.md) · [Licença](LICENSE)
