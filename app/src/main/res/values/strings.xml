@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="project_slogan" translatable="false">cineminha pai fideliza</string>
+    <string name="appearance_title">Appearance</string>
+    <string name="appearance_hint">Make this cinema yours. Press OK to change a setting and Back to preview the home screen.</string>
+    <string name="appearance_featured">IN FOCUS</string>
+    <string name="appearance_theme">Theme</string>
+    <string name="theme_cinema" translatable="false">Cinema</string>
+    <string name="theme_aurora" translatable="false">Aurora</string>
+    <string name="theme_minimal" translatable="false">Minimal</string>
+    <string name="appearance_layout">Layout</string>
+    <string name="appearance_grid">Grid</string>
+    <string name="appearance_rows">Horizontal rows</string>
+    <string name="appearance_card_size">Card size</string>
+    <string name="appearance_compact">Compact</string>
+    <string name="appearance_standard">Standard</string>
+    <string name="appearance_large">Large</string>
+    <string name="appearance_columns">Cards per row</string>
+    <string name="appearance_labels">App names</string>
+    <string name="appearance_focus_label">On focus</string>
+    <string name="appearance_always">Always</string>
+    <string name="appearance_off">Off</string>
+    <string name="appearance_greeting">Greeting</string>
+    <string name="appearance_clock">Clock</string>
+    <string name="appearance_connectivity">Wi-Fi and Bluetooth icons</string>
+    <string name="appearance_motion">Focus animation</string>
+    <string name="appearance_subtle">Subtle</string>
+    <string name="appearance_full">Full</string>
+    <string name="appearance_sections">Section order</string>
+    <string name="appearance_apps_first">Apps first</string>
+    <string name="appearance_inputs_first">Inputs first</string>
+    <string name="appearance_manage">Manage apps and shortcuts</string>
+    <string name="app_name">ProjectOS Launcher</string>
+
+    <string name="section_apps">Apps</string>
+    <string name="section_sources">Sources</string>
+    <string name="section_favorites">Favorites</string>
+    <string name="section_projector">Projector</string>
+    <string name="tile_usb">USB</string>
+    <string name="tile_projection">Zoom &amp; Keystone</string>
+    <string name="tile_audio">Display &amp; Sound</string>
+    <string name="tile_wifi">Wi-Fi</string>
+    <string name="tile_bluetooth">Bluetooth</string>
+    <string name="tile_android">Android Settings</string>
+    <string name="section_more">More</string>
+
+    <string name="tile_home_screen">Home Screen</string>
+    <string name="tile_settings">Settings</string>
+    <string name="tile_stock_home">Stock Home Screen</string>
+    <string name="tile_live_tv">Live TV</string>
+
+    <string name="greeting_morning">Good morning</string>
+    <string name="greeting_afternoon">Good afternoon</string>
+    <string name="greeting_evening">Good evening</string>
+    <string name="greeting_night">Good night</string>
+
+    <string name="no_apps">No apps</string>
+    <string name="menu_favorite">Add to Favorites</string>
+    <string name="menu_unfavorite">Remove from Favorites</string>
+    <string name="settings_background">Background</string>
+    <string name="background_dynamic">Dynamic</string>
+    <string name="background_solid">Solid dark</string>
+    <string name="background_custom">Wallpaper</string>
+    <string name="settings_wallpaper">Choose wallpaper</string>
+    <string name="settings_bluetooth_status">Enable Bluetooth status</string>
+    <string name="toast_wallpaper_failed">Couldn’t load the wallpaper</string>
+    <string name="status_wifi_on">Wi-Fi connected</string>
+    <string name="status_wifi_off">Wi-Fi disconnected</string>
+    <string name="status_bluetooth_on">BT on</string>
+    <string name="status_bluetooth_off">BT off</string>
+    <string name="status_bluetooth_unknown">BT —</string>
+    <string name="menu_move">Move</string>
+    <string name="menu_hide">Hide from Home Screen</string>
+    <string name="menu_app_info">App Info</string>
+    <string name="menu_cancel">Cancel</string>
+
+    <string name="settings_title">Home Screen</string>
+    <string name="settings_hint">Choose what to show.\n\nOn the home screen, hold OK on a tile to move or hide it.</string>
+    <string name="settings_order">Order</string>
+    <string name="settings_shown">Shown</string>
+    <string name="settings_hidden">Hidden</string>
+    <string name="settings_reset_order">Reset to Alphabetical Order</string>
+
+    <string name="toast_order_reset">Order reset</string>
+    <string name="toast_open_failed">Couldn\'t open “%1$s”</string>
+
+    <string name="settings_weather">Weather</string>
+    <string name="settings_weather_show">Weather under the clock</string>
+    <string name="settings_weather_units">Units</string>
+    <string name="units_celsius">Celsius (°C)</string>
+    <string name="units_fahrenheit">Fahrenheit (°F)</string>
+
+    <string name="settings_weather_city">City</string>
+    <string name="city_title">City</string>
+    <string name="city_hint">Weather is shown for this city.\n\nAutomatic uses the location of your internet connection, which is often your provider\'s city rather than yours.</string>
+    <string name="city_search_hint">Search for a city</string>
+    <string name="city_automatic">Automatic</string>
+    <string name="city_automatic_with">Automatic (%1$s)</string>
+    <string name="city_searching">Searching…</string>
+    <string name="city_no_results">Nothing found</string>
+    <string name="city_error">No connection. Try again later.</string>
+</resources>
