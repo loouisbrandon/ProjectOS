@@ -1,15 +1,20 @@
-#!/bin/bash
-# Собрать release, поставить на телевизор, заранее скомпилировать и запустить.
-# Предкомпиляция обязательна: на слабом ТВ JIT во время анимации съедает ~30% CPU.
+#!/usr/bin/env bash
+# Ensaio local. A atualização oficial pertence ao deploy-projectos.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-SERIAL="${SERIAL:-10.100.102.13:5555}"
-ADB="${ADB:-/opt/homebrew/share/android-commandlinetools/platform-tools/adb}"
-export JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home}"
-PKG=io.github.margantcovka.tvlauncher
-
-./gradlew -q assembleRelease
-"$ADB" connect "$SERIAL" >/dev/null
-"$ADB" -s "$SERIAL" install -r app/build/outputs/apk/release/app-release.apk
-"$ADB" -s "$SERIAL" shell cmd package compile -m speed -f "$PKG" | grep -v -E "Init wrapper|open mma dev"
-"$ADB" -s "$SERIAL" shell am start -S -n "$PKG/.MainActivity" | grep -v -E "Init wrapper|open mma dev"
+: "${SERIAL:?Informe o serial ADB}" "${BOOT_ID:?Informe a identidade de boot}" "${MODEL:?Informe o modelo}"
+: "${AAPT:?Informe o caminho do aapt}" "${APKSIGNER:?Informe o caminho do apksigner}"
+ADB=${ADB:-adb}
+pkg=io.github.margantcovka.tvlauncher.projectos.cinema
+apk=app/build/outputs/apk/cinema/app-cinema.apk
+./gradlew -q assembleCinema
+"$APKSIGNER" verify --print-certs "$apk"
+badging=$("$AAPT" dump badging "$apk")
+manifest=$("$AAPT" dump xmltree "$apk" AndroidManifest.xml)
+[[ "$badging" == *"package: name='$pkg'"* && "$manifest" != *android.intent.category.HOME* ]] || {
+    echo 'O artefato não está isolado.' >&2
+    exit 1
+}
+tools/verify-device.sh "$SERIAL" "$BOOT_ID" "$MODEL"
+"$ADB" -s "$SERIAL" install -r "$apk"
+"$ADB" -s "$SERIAL" shell am start -W -n "$pkg/io.github.margantcovka.tvlauncher.MainActivity"

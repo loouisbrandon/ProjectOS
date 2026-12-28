@@ -6,3 +6,8 @@ local.properties
 .DS_Store
 .kotlin/
 *.apk
+
+# Evidências locais e inventário individual dos projetores
+.local/
+/docs/MD-01_GOURMET_REPORT.md
+/docs/MD-02_GOURMET_REPORT.md

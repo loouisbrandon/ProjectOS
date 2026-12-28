@@ -31,3 +31,20 @@ python3 tools/measure-navigation.py "$SERIAL" "$BOOT_ID" "$MODEL" cinema .local/
 6. Para a estimativa de entrada, a diferença entre DisplayPresentTime e HandleInputStart usa o primeiro registro válido de cada InputEventId da rodada com Flags zero, duração positiva inferior a um segundo e sem os identificadores sentinela. O intervalo exclui a emissão do controle, a transmissão física, parte da fila e a resposta óptica do projetor. O número de eventos aceitos é informado. Pode haver tanto pressionamento como soltura.
 
 As séries são consecutivas no mesmo aparelho. Cache do kernel, compilação do Android e processos de fundo não foram congelados. Não houve limpeza de dados, mudança térmica, overclock ou interrupção de serviços. As evidências brutas residem em diretório local ignorado. Os números são descritivos e não permitem inferência estatística para outros aparelhos.
+
+## Ensaios complementares
+
+O script de abertura alterna os três aplicativos, com o objetivo de não favorecer sempre o último. A segunda sequência abaixo reproduz somente a condição adicional do experimento. O comando de compilação age exclusivamente no pacote avulso e requer o dispositivo previamente validado. Nunca foi usado nos outros pacotes durante esta missão.
+
+```sh
+python3 tools/measure-startup.py "$SERIAL" "$BOOT_ID" "$MODEL" .local/series/abertura --rounds 3
+tools/verify-device.sh "$SERIAL" "$BOOT_ID" "$MODEL" &&
+  adb -s "$SERIAL" shell cmd package compile -m speed -f io.github.margantcovka.tvlauncher.projectos.cinema
+python3 tools/measure-navigation.py "$SERIAL" "$BOOT_ID" "$MODEL" cinema .local/series/speed --rounds 5
+```
+
+## Cobertura dos arquivos de medição
+
+O CSV de rodadas traz os contadores integrais de gfxinfo. O arquivo de quadros contém 3.144 registros com Flags zero ainda presentes no buffer de framestats das 52 rodadas, incluindo os pilotos. Neste firmware o buffer retornado atingiu 120 registros nas séries factory, factory2 e factory3. Assim, o começo das rodadas mais longas do fabricante não aparece nos dados individuais de entrada. Os histogramas e o total de atrasados foram lidos no resumo de cada rodada completa e não reconstruídos a partir desse buffer. Todas as contagens de eventos correlacionáveis foram conferidas contra os registros exportados. As durações por fase são diferenças de timestamps internos, em ms. O índice substitui os identificadores brutos.
+
+Os nomes factory3, official e final correspondem ao fabricante na primeira fileira, à v0.7.0 e à Cinema sem forçar compilação. C1 a C4 são os candidatos intermediários. Speed identifica a condição ART adicional. Stock e v07 são pilotos. A coluna comparavel separa o protocolo definitivo dos ensaios auxiliares. cold_ms é o mesmo valor de abertura da série repetido nas linhas para facilitar a leitura. O CSV de abertura traz as nove aberturas alternadas independentes.
