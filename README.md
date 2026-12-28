@@ -2,6 +2,12 @@
 
 Esta branch implementa a **v0.8.0 experimental**. A versão oficial estável permanece na v0.7.0. Abra **ProjectOS Cinema** na lista de aplicativos. A variante avulsa não disputa o HOME e mantém preferências próprias. Consulte a [decisão de lançamento](docs/PJ-07/08_RELEASE_READINESS.md), o [sistema visual](docs/PJ-07/02_DESIGN_SYSTEM.md) e as [medições por rodada](docs/PJ-07/06_BENCHMARK_COMPARISON.md).
 
+## ProjectOS Foco
+
+O [guia de calibração](tools/focus/README.md) explica como comparar a nitidez do topo, do centro e da base e verificar os cantos da projeção. O aplicativo funciona separadamente do launcher. Você ajusta a lente pelo controle e marca as posições que parecem mais nítidas. O aplicativo sugere uma posição intermediária e não move a lente ao ligar.
+
+Para testar e compilar o aplicativo, entre em `tools/focus` e execute `./test.sh` e `./build.sh`. O APK é gerado em `tools/focus/build/ProjectOS-Foco.apk` a partir da raiz do repositório.
+
 ## Versão estável
 
 Launcher Android TV com temas Cinema, Aurora e Minimal, central de configurações, manutenção e controle rápido. A v0.7.0 foi testada no T950S BE311 com Android 13; a integração de HDMI, USB, projeção e HOME varia conforme o firmware.

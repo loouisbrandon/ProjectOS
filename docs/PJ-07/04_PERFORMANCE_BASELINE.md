@@ -2,7 +2,7 @@
 
 ## Antes da implementação
 
-A referência estável é a v0.7.0 instalada e verificada contra o APK oficial. O histórico MD-02 foi preservado no commit `4134a41`. A auditoria incluiu documentação, scripts de implantação, caminhos de retorno, componentes visuais, coleta de diagnóstico, preferências, carregamento do catálogo e configuração dos manifests. Antes de alterar a UI foram gravadas as telas e rodadas do ProjectOS e do launcher do fabricante no Gourmet. Os dados da MD-02 são contexto e não entram nas diferenças percentuais desta missão.
+A referência estável é a v0.7.0 instalada e verificada contra o APK oficial. O histórico MD-02 foi preservado no commit `c174b3d`. A auditoria incluiu documentação, scripts de implantação, caminhos de retorno, componentes visuais, coleta de diagnóstico, preferências, carregamento do catálogo e configuração dos manifests. Antes de alterar a UI foram gravadas as telas e rodadas do ProjectOS e do launcher do fabricante no Gourmet. Os dados da MD-02 são contexto e não entram nas diferenças percentuais desta missão.
 
 | Histórico MD-02 | Fabricante | v0.7.0 |
 |---|---:|---:|
